@@ -43,6 +43,34 @@ img{display:block;max-width:100%;height:auto}
 </style>
 </head>
 <body>
+<script>
+// abertura: só ao entrar pela home e só para quem aceita movimento
+if (/^#?(inicio)?$/.test(location.hash) && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  document.documentElement.classList.add('abrindo');
+  setTimeout(() => document.documentElement.classList.remove('abrindo'), 6000); // se algo falhar, a home aparece
+}
+</script>
+<style>
+.abrindo::before{content:"";position:fixed;inset:0;z-index:98;background:var(--verde2)}
+.ab{position:fixed;inset:0;z-index:99;overflow:hidden;cursor:pointer;touch-action:none}
+.ab-noite{position:absolute;inset:0;background:radial-gradient(circle at 50% 46%,#1F3B2D,#142A1F 68%)}
+.ab svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.ab .mao{font-family:'Caveat',cursive;font-weight:700}
+.ab .mn{font-family:'IBM Plex Mono',monospace}
+.ab-pula{position:absolute;right:max(18px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom));min-height:44px;padding:8px 18px;border:1.5px solid rgba(237,230,210,.45);border-radius:999px;background:#142A1F;color:#EDE6D2;font:500 13px 'IBM Plex Mono',monospace;cursor:pointer;transition:opacity .3s ease}
+.ab-pula:hover{color:var(--lima)}
+/* a home espera pronta por baixo e entra em cena quando o quadro vira o cartão */
+.cena .menu-fixo .topo,.cena .hero .folha>*,.cena .hero .pola,.cena .hero .rabiscos>svg{opacity:0}
+.cena .hero .folha>*{transform:translateY(16px)}
+.cena .hero .pola{transform:translateY(-70px) rotate(9deg)}
+.cena .hero .d,.cena .hero .rabiscos>svg{stroke-dasharray:700;stroke-dashoffset:700}
+.revela .menu-fixo .topo{transition:opacity .6s ease .25s}
+.revela .hero .folha>*{transition:opacity .5s ease,transform .6s cubic-bezier(.2,.8,.3,1)}
+.revela .hero .folha>:nth-child(2){transition-delay:.1s}.revela .hero .folha>:nth-child(3){transition-delay:.25s}.revela .hero .folha>:nth-child(4){transition-delay:.38s}
+.revela .hero .pola{transition:opacity .25s ease .2s,transform .7s cubic-bezier(.3,1.6,.5,1) .2s}
+.revela .hero .pola:nth-child(2){transition-delay:.38s}
+.revela .hero .d,.revela .hero .rabiscos>svg{stroke-dasharray:700;stroke-dashoffset:0;transition:stroke-dashoffset 2.4s cubic-bezier(.4,.1,.3,1) .3s,opacity .5s ease .3s}
+</style>
 
 <style>
 .topo{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 28px;padding-top:24px;padding-bottom:8px}
@@ -2117,6 +2145,198 @@ a.caso:hover .ir{transform:translateX(6px)}
   const fx = document.getElementById('car-fluxo'), bf = document.createElement('button'), leg = fx.querySelector('figcaption');
   bf.type = 'button'; bf.className = 'abre-mais'; leg.after(bf);
   dobra(bf, 'recolher o fluxo', 'ver o fluxo completo', a => { fx.classList.toggle('fechado', !a); leg.hidden = !a; if (!a) fx.querySelector('.rolar').scrollLeft = 0; });
+}
+</script>
+<script>
+// abertura: ligar os pontos, investigar com a lupa, conectar as frentes e virar o cartão da home
+{
+  const raiz = document.documentElement, folha = document.querySelector('.hero .folha');
+  const comeca = () => {
+    const el = (t, a, pai) => { const e = document.createElementNS('http://www.w3.org/2000/svg', t); for (const k in a) e.setAttribute(k, a[k]); if (pai) pai.append(e); return e; };
+    const cena = document.createElement('div'); cena.className = 'ab';
+    cena.innerHTML = '<div class="ab-noite"></div><button type="button" class="ab-pula">pular abertura</button>';
+    document.body.append(cena);
+    raiz.classList.add('cena'); raiz.classList.remove('abrindo');
+    const W = cena.clientWidth, H = cena.clientHeight, M = Math.min(W, H), pe = W / H < .85, TAU = Math.PI * 2;
+    const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, 'aria-hidden': 'true' }); cena.insertBefore(svg, cena.lastChild);
+
+    // ---- tempo e curvas
+    const lim = v => v < 0 ? 0 : v > 1 ? 1 : v, tr = (t, a, b) => lim((t - a) / (b - a));
+    const suave = x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2, sai = x => 1 - Math.pow(1 - x, 3), entra = x => x * x * x;
+    const mola = x => x === 0 ? 0 : x === 1 ? 1 : 1 + Math.pow(2, -9 * x) * Math.sin((x * 9 - .75) * TAU / 3) * 1;
+    const mix = (a, b, k) => a + (b - a) * k;
+    const passos = []; // [função, início, fim, curva]
+    const anima = (a, b, fn, curva = x => x) => { passos.push({ a, b, fn, curva, u: -1 }); fn(0); };
+    const traco = (d, pai, attr, a, dur, curva = suave) => {
+      const e = el('path', { d, pathLength: 1, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'stroke-dasharray': '1 2', ...attr }, pai);
+      anima(a, a + dur, k => { e.setAttribute('stroke-dashoffset', 1.02 * (1 - k)); e.style.visibility = k > 0 ? '' : 'hidden'; }, curva); return e;
+    };
+    const escreve = (txt, x, y, tam, pai, attr, a, dur) => {
+      const e = el('text', { x, y, 'font-size': tam, 'text-anchor': 'middle', class: 'mao', ...attr }, pai);
+      const ls = [...txt].map(c => { const s = el('tspan', {}, e); s.textContent = c; return s; });
+      anima(a, a + dur, k => ls.forEach((s, i) => { s.style.opacity = k * ls.length > i ? 1 : 0; })); return e;
+    };
+
+    // ---- quadro de investigação (o que a lupa revela)
+    const defs = el('defs', {}, svg), clip = el('clipPath', { id: 'ab-lente' }, defs), furo = el('circle', { cx: W / 2, cy: H / 2, r: 0 }, clip);
+    const gr = el('pattern', { id: 'ab-grade', width: 24, height: 24, patternUnits: 'userSpaceOnUse' }, defs);
+    el('path', { d: 'M24 0H0V24', fill: 'none', stroke: '#E2DACA' }, gr);
+    const poeira = el('g', { fill: '#C9D3B4' }, svg);
+    for (let i = 0; i < (pe ? 46 : 90); i++) { const a = Math.sin(i * 91.7) * 9999, b = Math.sin(i * 47.3 + 2) * 9999; el('circle', { cx: (a - Math.floor(a)) * W, cy: (b - Math.floor(b)) * H, r: i % 4 ? 1.1 : 1.9, opacity: i % 3 ? .22 : .4 }, poeira); }
+    const vidro = el('g', { 'clip-path': 'url(#ab-lente)' }, svg), zoom = el('g', {}, vidro);
+    el('rect', { x: -W, y: -H, width: W * 3, height: H * 3, fill: '#F4EFE4' }, zoom);
+    el('rect', { x: -W, y: -H, width: W * 3, height: H * 3, fill: 'url(#ab-grade)' }, zoom);
+    const arte = el('g', { stroke: '#1F3B2D', fill: '#1F3B2D' }, zoom);
+
+    const lado = pe ? Math.min(W * .27, H * .14) : Math.min(W * .15, H * .225), k0 = lado / 120, gros = pe ? 2.3 : 3;
+    const c = { x: W * .5, y: H * (pe ? .485 : .47) };
+    const N = {
+      pesquisa: { x: .19, y: .24, px: .23, py: .13, d: ['M14 22c0-6 4-10 10-10h52c6 0 10 4 10 10v26c0 6-4 10-10 10H46L30 73V58h-6c-6 0-10-4-10-10z', 'M29 29h42M29 42h27', 'M62 72h38c5 0 9 4 9 9v15c0 5-4 9-9 9h-3v11l-12-11H68c-5 0-9-4-9-9', 'M72 88h24'] },
+      processo: { x: .19, y: .72, px: .23, py: .76, d: ['M8 14h36v26H8z', 'M49 27h22m-8-7l8 7-8 7', 'M77 14h36v26H77z', 'M95 45v14m-7-7l7 7 7-7', 'M95 65l22 20-22 20-22-20z', 'M67 85H49m8-7l-8 7 8 7', 'M8 72h36v26H8z'] },
+      ux: { x: .81, y: .71, px: .77, py: .76, d: ['M38 6h44c6 0 10 4 10 10v88c0 6-4 10-10 10H38c-6 0-10-4-10-10V16c0-6 4-10 10-10z', 'M53 15h14', 'M39 29h42v22H39z', 'M39 63h32M39 74h20', 'M39 88h42v14H39z', 'M78 95l22 9-9 4-4 9z'] },
+      'negócio': { x: .81, y: .24, px: .77, py: .16, d: ['M14 10v96h98', 'M30 106V78h15v28', 'M54 106V62h15v44', 'M78 106V44h15v62', 'M24 60l24-20 15 9 34-32', 'M82 15l16 1-2 16'] },
+      marketing: { x: .5, y: .135, px: .5, py: .3, d: ['M18 46v24h17l45 25V21L35 46z', 'M35 46v24', 'M40 73l8 31h14l-7-23', 'M92 44c8 9 8 20 0 29', 'M103 33c15 15 15 36 0 51'] }
+    };
+    for (const n in N) { const o = N[n]; o.x = W * (pe ? o.px : o.x); o.y = H * (pe ? o.py : o.y); 
+      const sx = o.x < W / 2 - 1 ? 1 : -1, sy = o.y < c.y ? 1 : -1; // pino de dentro liga ao problema; o de fora, à próxima parada
+      o.pin = { x: o.x + sx * lado * .72, y: o.y + sy * lado * (sy > 0 ? .2 : .3) }; o.fora = { x: o.x - sx * lado * (pe ? .6 : .72), y: o.y - lado * .5 }; }
+    N.marketing.pin = { x: N.marketing.x - lado * .72, y: N.marketing.y + lado * .05 }; N.marketing.fora = { x: N.marketing.x + lado * .82, y: N.marketing.y + lado * .3 };
+    const rota = (pe ? ['pesquisa', 'negócio', 'ux', 'processo'] : ['pesquisa', 'processo', 'ux', 'negócio']).map(n => N[n]);
+    const meio = { x: c.x, y: c.y - (pe ? 34 : 54) };
+    // tempos
+    const T1 = .4, T2 = 1.55, TL = 2.1, PASSO = .66, TA = TL + PASSO * 4 + .05, TF = TA + 1.65, TZ = TF + .8;
+    const chega = i => TL + PASSO * (i + 1);
+
+    // problema no centro, com marca-texto, círculo e raízes
+    const tam = pe ? 46 : Math.min(88, H * .115);
+    const medida = el('text', { 'font-size': tam, class: 'mao', opacity: 0 }, svg); medida.textContent = 'o problema?'; const lp = medida.getComputedTextLength() + tam * .3; medida.remove();
+    const mk = el('path', { d: `M${c.x - lp / 2} ${c.y - tam * .1}L${c.x + lp / 2} ${c.y - tam * .22}V${c.y + tam * .3}L${c.x - lp / 2} ${c.y + tam * .38}Z`, fill: '#E4F27A', stroke: 'none' }, arte);
+    mk.style.transformOrigin = `${c.x - lp / 2}px ${c.y}px`; anima(TA + .1, TA + .45, k => { mk.style.transform = `scaleX(${k})`; }, sai);
+    const fios = el('g', { stroke: '#B83A26', 'stroke-width': pe ? 1.8 : 2.4, fill: 'none' }, arte);
+    escreve('o problema?', c.x, c.y + tam * .28, tam, arte, { fill: '#1C1C1A', stroke: 'none' }, T2 + .1, .5);
+    const ex = lp * .6, ey = tam * .72;
+    traco(`M${c.x - ex * .72} ${c.y - ey * .5}C${c.x - ex * .1} ${c.y - ey * 1.35} ${c.x + ex * 1.02} ${c.y - ey * 1.15} ${c.x + ex} ${c.y + ey * .05}C${c.x + ex * .96} ${c.y + ey * 1.25} ${c.x - ex * .95} ${c.y + ey * 1.4} ${c.x - ex} ${c.y + ey * .15}C${c.x - ex * 1.02} ${c.y - ey * .9} ${c.x + ex * .2} ${c.y - ey * 1.3} ${c.x + ex * .8} ${c.y - ey * .75}`, arte, { stroke: '#B83A26', 'stroke-width': pe ? 2.6 : 3.6 }, TA + .2, .65);
+    const rz = el('g', { 'stroke-width': pe ? 2.2 : 3 }, arte), rh = H * (pe ? .15 : .36), rk = rh / 200, ry = c.y + ey * 1.12;
+    ['M100 0C98 40 104 70 96 110C90 140 98 170 92 198', 'M99 40C82 58 64 66 54 94C48 114 36 122 26 142', 'M101 56C122 72 138 80 146 106C152 126 166 134 178 154', 'M96 104C82 120 76 140 62 162', 'M98 116C114 132 118 152 134 174', 'M55 93C44 94 34 92 18 100', 'M146 106C158 102 170 104 186 110'].forEach((d, i) => {
+      const e = traco(d, rz, { 'vector-effect': 'non-scaling-stroke' }, TA + .25 + i * .07, .6, sai); e.setAttribute('transform', `translate(${c.x - 100 * rk} ${ry}) scale(${rk})`);
+    });
+    const lx = c.x + (pe ? W * .2 : rh * .62), ly = ry + rh * (pe ? .55 : .9);
+    escreve('a raiz', lx + (pe ? 14 : 26), ly, tam * .62, arte, { fill: '#B83A26', stroke: 'none' }, TA + .75, .25);
+
+    // frentes: cada desenho se faz quando a lupa chega
+    const frente = (n, a) => {
+      const o = N[n], g = el('g', { 'stroke-width': gros / k0, transform: `translate(${o.x - lado / 2} ${o.y - lado / 2}) scale(${k0})` }, arte), q = .5 / o.d.length;
+      o.d.forEach((d, i) => traco(d, g, {}, a + i * q * .8, q * 2.2, sai));
+      escreve(n, o.x, o.y + lado * .5 + tam * .5, tam * .56, arte, { fill: '#1C1C1A', stroke: 'none' }, a + .2, .28);
+    };
+    const nomes = Object.keys(N), nomeDe = o => nomes.find(n => N[n] === o);
+    rota.forEach((o, i) => frente(nomeDe(o), chega(i) - .5));
+    frente('marketing', TA + .05);
+
+    // fios: o caminho da lupa e, no fim, tudo ligado ao problema
+    const fio = (a, b, sobra) => `M${a.x} ${a.y}Q${(a.x + b.x) / 2} ${(a.y + b.y) / 2 + sobra} ${b.x} ${b.y}`;
+    rota.forEach((o, i) => traco(i ? fio(rota[i - 1].fora, o.fora, 22) : fio(meio, o.pin, 26), fios, {}, chega(i) - PASSO + .04, PASSO - .16));
+    [rota[1], rota[2], rota[3], N.marketing].forEach((o, i) => traco(fio(meio, o.pin, 22), fios, {}, TA + .15 + i * .09, .5));
+    traco(fio(N['negócio'].pin, N.marketing.fora, 14), fios, {}, TA + .3, .45); traco(fio(N.pesquisa.pin, N.marketing.pin, 14), fios, {}, TA + .4, .45);
+    const alfinete = (q, a) => {
+      const g = el('g', { stroke: 'none' }, arte), r = pe ? 5.5 : 8; el('circle', { cx: q.x + r * .3, cy: q.y + r * .45, r, fill: 'rgba(28,28,26,.22)' }, g); el('circle', { cx: q.x, cy: q.y, r, fill: '#B83A26' }, g); el('circle', { cx: q.x - r * .32, cy: q.y - r * .35, r: r * .28, fill: '#F3C9BF' }, g);
+      g.style.transformOrigin = `${q.x}px ${q.y}px`; anima(a, a + .4, k => { g.style.transform = `scale(${k})`; }, mola);
+    };
+    alfinete(meio, T2 + .2); rota.forEach((o, i) => { alfinete(o.fora, chega(i) - .2); alfinete(o.pin, chega(i) - .1); }); alfinete(N.marketing.pin, TA + .3); alfinete(N.marketing.fora, TA + .4);
+    // sinais correndo pelos fios até o problema
+    [...rota, N.marketing].forEach((o, i) => {
+      const e = el('circle', { r: pe ? 4 : 6, fill: '#E4F27A', stroke: '#1F3B2D', 'stroke-width': 1.6 }, arte), a = o.pin;
+      anima(TA + .62 + i * .06, TA + 1.2 + i * .06, k => { const u = 1 - k, my = (a.y + meio.y) / 2 + 22, mx = (a.x + meio.x) / 2; e.setAttribute('cx', u * u * a.x + 2 * u * k * mx + k * k * meio.x); e.setAttribute('cy', u * u * a.y + 2 * u * k * my + k * k * meio.y); e.style.opacity = k > 0 && k < 1 ? 1 : 0; }, suave);
+    });
+    // bilhetes "por quê?" e patinhas
+    const bil = pe ? [[.15, .345, -7], [.86, .385, 6], [.17, .6, 5]] : [[.345, .3, -7], [.66, .285, 6], [.335, .69, 5]], bt = pe ? 52 : Math.min(92, H * .125);
+    bil.forEach(([x, y, r], i) => {
+      const g = el('g', {}, arte), X = W * x, Y = H * y; el('path', { d: `M${X - bt / 2} ${Y - bt / 2}h${bt}v${bt * .76}l${-bt * .24} ${bt * .24}h${-bt * .76}z`, fill: i % 2 ? '#C9D3B4' : '#E4F27A', stroke: 'none' }, g); el('path', { d: `M${X + bt / 2} ${Y + bt * .26}h${-bt * .24}v${bt * .24}`, fill: '#EDE6D2', stroke: 'none' }, g);
+      const s = el('text', { x: X, y: Y + bt * .08, 'font-size': bt * .34, 'text-anchor': 'middle', class: 'mao', fill: '#1C1C1A', stroke: 'none' }, g); s.textContent = 'por quê?';
+      g.style.transformOrigin = `${X}px ${Y}px`; anima(TA + .2 + i * .12, TA + .65 + i * .12, k => { g.style.transform = `rotate(${r * (2.4 - 1.4 * k)}deg) scale(${k})`; g.style.opacity = k > 0 ? 1 : 0; }, mola);
+    });
+    for (let i = 0; i < (pe ? 4 : 6); i++) {
+      const s = pe ? .42 : .6, X = W * (pe ? .1 : .34) + i * (pe ? 40 : 62), Y = H * (pe ? .955 : .93) + (i % 2 ? -1 : 1) * (pe ? 7 : 10);
+      const g = el('use', { href: '#d-pata', fill: 'none', 'stroke-width': 3.4, 'stroke-linejoin': 'round', transform: `translate(${X} ${Y}) rotate(82) scale(${s}) translate(-80 -400)` }, arte); g.style.opacity = 0;
+      anima(TA + .5 + i * .12, TA + .56 + i * .12, k => { g.style.opacity = k * .75; });
+    }
+
+    // ---- lupa e o jogo de ligar os pontos
+    const R = M * (pe ? .32 : .29), ang = Math.PI / 4, cabo = pe ? 1.9 : 2.05, esp = R * .1;
+    const lupa = el('g', {}, svg), aro = el('circle', { fill: 'none', stroke: '#E4F27A' }, lupa), aro2 = el('circle', { fill: 'none', stroke: '#142A1F', opacity: .3 }, lupa);
+    const brilho = el('path', { fill: 'none', stroke: '#fff', 'stroke-linecap': 'round', opacity: .75 }, lupa), haste = el('line', { stroke: '#E4F27A', 'stroke-linecap': 'round' }, lupa), punho = el('line', { stroke: '#142A1F', 'stroke-linecap': 'round' }, lupa);
+    lupa.style.visibility = 'hidden';
+    const poeLupa = (x, y, r, g, esc) => { // esc: abre junto com a lente
+      const e = esp * esc, p = q => [x + Math.cos(g) * q, y + Math.sin(g) * q];
+      furo.setAttribute('cx', x); furo.setAttribute('cy', y); furo.setAttribute('r', Math.max(0, r));
+      [[aro, r + e / 2, e], [aro2, r, e * .22]].forEach(([o, q, w]) => { o.setAttribute('cx', x); o.setAttribute('cy', y); o.setAttribute('r', Math.max(0, q)); o.setAttribute('stroke-width', w); });
+      const h = [p(r + e), p(r * cabo), p(r * 1.42), p(r * (cabo - .02))]; haste.setAttribute('x1', h[0][0]); haste.setAttribute('y1', h[0][1]); haste.setAttribute('x2', h[1][0]); haste.setAttribute('y2', h[1][1]); haste.setAttribute('stroke-width', e * 1.7);
+      punho.setAttribute('x1', h[2][0]); punho.setAttribute('y1', h[2][1]); punho.setAttribute('x2', h[3][0]); punho.setAttribute('y2', h[3][1]); punho.setAttribute('stroke-width', e * .55);
+      const b = r * .82, a1 = Math.PI * 1.08, a2 = Math.PI * 1.36; brilho.setAttribute('d', `M${x + Math.cos(a1) * b} ${y + Math.sin(a1) * b}A${b} ${b} 0 0 1 ${x + Math.cos(a2) * b} ${y + Math.sin(a2) * b}`); brilho.setAttribute('stroke-width', e * .4);
+    };
+    const jogo = el('g', {}, svg), pts = [];
+    const n = 15; for (let i = 0; i <= n; i++) { const a = ang + TAU * i / n; pts.push([c.x + Math.cos(a) * R, c.y + Math.sin(a) * R, a]); }
+    [1.34, 1.66, cabo].forEach(q => pts.push([c.x + Math.cos(ang) * R * q, c.y + Math.sin(ang) * R * q, ang - Math.PI / 2]));
+    let comp = [0]; for (let i = 1; i < pts.length; i++) comp.push(comp[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+    const tot = comp[comp.length - 1], curvaL = x => mix(x, suave(x), .7);
+    traco('M' + pts.map(q => q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join('L'), jogo, { stroke: '#E4F27A', 'stroke-width': pe ? 3 : 4 }, T1, T2 - T1 - .1, curvaL);
+    pts.forEach((q, i) => {
+      if (i === n) return; // o ponto 1 fecha o círculo
+      const g = el('g', {}, jogo), num = i > n ? i : i + 1, b = el('circle', { cx: q[0], cy: q[1], r: pe ? 3.6 : 5, fill: '#EDE6D2' }, g);
+      const s = el('text', { x: q[0] + Math.cos(q[2]) * (pe ? 16 : 22), y: q[1] + Math.sin(q[2]) * (pe ? 16 : 22) + 4, 'font-size': pe ? 11 : 14, 'text-anchor': 'middle', class: 'mn', fill: '#C9D3B4' }, g); s.textContent = num;
+      g.style.transformOrigin = `${q[0]}px ${q[1]}px`; const a = .05 + i * .024; anima(a, a + .4, k => { g.style.transform = `scale(${k})`; }, mola);
+      let x = comp[i] / tot, h = 0; for (let k = 0; k <= 1; k += .01) if (curvaL(k) >= x) { h = k; break; }
+      const tq = T1 + h * (T2 - T1 - .1); anima(tq, tq + .3, k => { b.setAttribute('fill', k > 0 ? '#E4F27A' : '#EDE6D2'); b.setAttribute('r', (pe ? 3.6 : 5) * (1 + 1.1 * Math.sin(k * Math.PI))); });
+    });
+    anima(T2 - .02, T2 + .28, k => { jogo.style.opacity = 1 - k; jogo.style.transformOrigin = `${c.x}px ${c.y}px`; jogo.style.transform = `scale(${1 + .16 * k})`; }, sai);
+    // passeio da lupa
+    const fim = Math.hypot(W, H) * .78; let ult = c;
+    const camera = t => {
+      const abre = tr(t, T2, T2 + .5), ex2 = tr(t, TA, TA + .85); lupa.style.visibility = t > T2 && ex2 < 1 ? '' : 'hidden'; if (t < T2) return;
+      let i = Math.floor((t - TL) / PASSO), q;
+      const v = [c, ...rota.map(o => ({ x: o.x, y: o.y + lado * .12 }))];
+      if (t < TL) q = c; else if (i >= 4) q = v[4]; else { const k = suave(lim(((t - TL) - i * PASSO) / (PASSO * .74))), a = v[i], b = v[i + 1]; q = { x: mix(a.x, b.x, k), y: mix(a.y, b.y, k) - Math.sin(k * Math.PI) * H * .035 }; }
+      const e = entra(ex2), x = mix(q.x, c.x, suave(ex2)), y = mix(q.y, c.y, suave(ex2)), vx = x - ult.x; ult = { x, y };
+      const r = mix(R * mola(abre), fim, e), s = mix(1.12, 1, suave(ex2)) + .035 * tr(t, TA + .85, TF);
+      poeLupa(x, y, r, ang + lim(Math.abs(vx) / 40) * Math.sign(vx) * .22, mix(Math.min(1, abre * 3), fim / R, e));
+      zoom.setAttribute('transform', `translate(${x} ${y}) scale(${s}) translate(${-x} ${-y})`);
+      if (ex2 >= 1) furo.setAttribute('r', fim * 2);
+    };
+    // o quadro encolhe e vira o cartão
+    let cantos, z0; const noite = cena.firstChild, pula = cena.querySelector('.ab-pula');
+    const vira = t => {
+      const k = suave(tr(t, TF, TZ)); if (t < TF) return;
+      if (!cantos) {
+        const b = folha.getBoundingClientRect(), m = new DOMMatrix(getComputedStyle(folha).transform), w = folha.offsetWidth / 2, h = folha.offsetHeight / 2, x = b.x + b.width / 2, y = b.y + b.height / 2;
+        cantos = [[-w, -h], [w, -h], [w, h], [-w, h]].map(([a, d]) => [x + a * m.a + d * m.c, y + a * m.b + d * m.d]); cantos.c = [x, y]; cantos.k = Math.max(w * 2 / W, Math.min(1, h * 2 / H));
+        noite.style.display = poeira.style.display = 'none'; pula.style.opacity = 0; pula.style.pointerEvents = 'none';
+      }
+      const o = [[0, 0], [W, 0], [W, H], [0, H]]; svg.style.clipPath = 'polygon(' + o.map((q, i) => `${mix(q[0], cantos[i][0], k)}px ${mix(q[1], cantos[i][1], k)}px`).join(',') + ')';
+      const s = mix(1.035, cantos.k, k), x = mix(c.x, cantos.c[0], k), y = mix(c.y, cantos.c[1], k); zoom.setAttribute('transform', `translate(${x} ${y}) scale(${s}) translate(${-c.x} ${-c.y})`);
+      arte.style.opacity = 1 - tr(k, .4, .85);
+    };
+
+    // ---- relógio
+    let t = 0, antes = 0, vivo = true, revelou = false;
+    const revela = () => { if (revelou) return; revelou = true; raiz.classList.add('revela'); raiz.classList.remove('cena'); const m = document.querySelectorAll('.hero .marca,.hero .circ'); m.forEach(e => e.classList.remove('ja')); void folha.offsetWidth; m.forEach(e => e.classList.add('ja')); setTimeout(() => raiz.classList.remove('revela'), 3600); };
+    const acaba = () => { if (!vivo) return; vivo = false; revela(); cena.remove(); ['wheel', 'touchmove', 'keydown', 'resize'].forEach(e => removeEventListener(e, e === 'resize' ? acaba : salta)); };
+    const salta = e => { if (e && e.type === 'keydown' && !['Escape', 'Enter', ' ', 'ArrowDown', 'PageDown', 'Tab'].includes(e.key)) return; if (t < TF) t = TF; };
+    const quadro = agora => {
+      if (!vivo) return; if (antes) t += Math.min(64, agora - antes) / 1000; antes = agora;
+      for (const q of passos) { const k = tr(t, q.a, q.b); if (k !== q.u) { q.u = k; q.fn(q.curva(k)); } }
+      camera(t); vira(t);
+      if (t > TZ - .42) revela();
+      if (t > TZ) { cena.style.transition = 'opacity .22s ease'; cena.style.opacity = 0; cena.style.pointerEvents = 'none'; }
+      if (t > TZ + .24) return acaba();
+      requestAnimationFrame(quadro);
+    };
+    cena.addEventListener('click', salta); addEventListener('wheel', salta, { passive: true }); addEventListener('touchmove', salta, { passive: true }); addEventListener('keydown', salta); addEventListener('resize', acaba);
+    requestAnimationFrame(quadro);
+  };
+  if (raiz.classList.contains('abrindo')) {
+    const vai = () => { try { comeca(); } catch (e) { document.querySelector('.ab')?.remove(); raiz.classList.remove('abrindo', 'cena'); throw e; } };
+    Promise.race([document.fonts.load("700 40px Caveat").then(() => document.fonts.ready), new Promise(r => setTimeout(r, 1200))]).then(vai, vai);
+  }
 }
 </script>
 </body>
